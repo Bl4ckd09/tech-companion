@@ -1,0 +1,212 @@
+<title>Grok Bot 워크플로우</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+  :root {
+    --bg: #f3f6f8;
+    --surface: #ffffff;
+    --fg: #192832;
+    --muted: #52636e;
+    --line: #cdd8df;
+    --soft-line: #e5ebef;
+    --overview: #334552;
+    --pc: #2866a5;
+    --phone: #287551;
+    --homewatch: #926515;
+    --focus: #1765aa;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #111b22;
+      --surface: #1b2932;
+      --fg: #e9f0f3;
+      --muted: #afc0ca;
+      --line: #455862;
+      --soft-line: #34454e;
+      --overview: #d5e2e9;
+      --pc: #86bff2;
+      --phone: #8bd6a9;
+      --homewatch: #efc67a;
+      --focus: #96ccfa;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #111b22;
+    --surface: #1b2932;
+    --fg: #e9f0f3;
+    --muted: #afc0ca;
+    --line: #455862;
+    --soft-line: #34454e;
+    --overview: #d5e2e9;
+    --pc: #86bff2;
+    --phone: #8bd6a9;
+    --homewatch: #efc67a;
+    --focus: #96ccfa;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--fg);
+    font-family: "IBM Plex Sans", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+    line-height: 1.55;
+    overflow-x: hidden;
+  }
+  .page {
+    max-width: 1160px;
+    margin-inline: auto;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    padding-block: clamp(32px, 6vw, 76px);
+    display: grid;
+    gap: clamp(40px, 6vw, 72px);
+  }
+  .intro { display: grid; gap: 16px; }
+  h1, h2, p { margin: 0; }
+  h1, h2 { text-wrap: balance; line-height: 1.16; letter-spacing: -0.035em; }
+  h1 { font-size: clamp(2.5rem, 7vw, 4.75rem); font-weight: 600; }
+  h2 { font-size: clamp(1.65rem, 4vw, 2.55rem); font-weight: 600; }
+  .lede { font-size: clamp(1.08rem, 2.4vw, 1.35rem); color: var(--muted); max-width: 65ch; }
+  .nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+  }
+  .nav a {
+    color: var(--fg);
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 7px 12px;
+    font: 500 0.78rem/1.4 "IBM Plex Mono", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "SFMono-Regular", Consolas, monospace;
+    text-decoration: none;
+  }
+  .nav a:hover { border-color: var(--focus); color: var(--focus); }
+  a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
+  .lane {
+    --lane: var(--overview);
+    display: grid;
+    gap: 16px;
+    min-width: 0;
+    padding-top: 22px;
+    border-top: 2px solid var(--lane);
+  }
+  .lane.pc { --lane: var(--pc); }
+  .lane.phone { --lane: var(--phone); }
+  .lane.homewatch { --lane: var(--homewatch); }
+  .eyebrow, .proof, .footer {
+    font-family: "IBM Plex Mono", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "SFMono-Regular", Consolas, monospace;
+    font-size: 0.76rem;
+    line-height: 1.65;
+  }
+  .eyebrow { color: var(--lane); font-weight: 600; letter-spacing: 0.075em; text-transform: uppercase; }
+  .caption { max-width: 65ch; color: var(--muted); }
+  .diagram {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: auto;
+    padding: clamp(16px, 3vw, 28px);
+    border: 1px solid var(--soft-line);
+    border-radius: 8px;
+    background: var(--surface);
+  }
+  .diagram .mermaid {
+    min-width: 760px;
+    margin: 0;
+    color: var(--fg);
+    font-family: "IBM Plex Mono", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", "SFMono-Regular", Consolas, monospace;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+  .proof { color: var(--muted); max-width: 85ch; }
+  .proof strong { color: var(--lane); font-weight: 600; }
+  .footer { border-top: 1px solid var(--line); padding-top: 18px; color: var(--muted); }
+</style>
+<main class="page">
+  <header class="intro">
+    <h1>Grok Bot 워크플로우</h1>
+    <p class="lede">부모님은 한 봇에게만 말합니다. 나머지는 봇이 나눠서 처리합니다.</p>
+    <nav class="nav" aria-label="워크플로우 섹션">
+      <a href="#overview">전체</a>
+      <a href="#pc">PC</a>
+      <a href="#phone">폰</a>
+      <a href="#homewatch">홈워치</a>
+    </nav>
+  </header>
+
+  <section class="lane" id="overview" aria-labelledby="overview-title">
+    <p class="eyebrow">전체</p>
+    <h2 id="overview-title">누가 무엇을 하나</h2>
+    <p class="caption">부모님 요청은 비서실장 봇이 받아서 맞는 도우미에게 넘깁니다.</p>
+    <div class="diagram" aria-label="전체 워크플로우 도표, 가로로 스크롤하여 모두 보기">
+      <pre class="mermaid">flowchart LR
+  parent["부모님&lt;br/&gt;아이폰 채팅"] --&gt; cos["비서실장 봇"]
+  cos --&gt; pc["PC 도우미"] --&gt; mac["부모님 PC"]
+  cos --&gt; ph["폰 도우미"] --&gt; emu["안드로이드 폰"]
+  nu["NU-87 센서"] --&gt; hw["홈워치"] --&gt; sun["Sun에게 알림"]
+  cos -.-&gt;|"엄마 아빠 오늘 어때?"| hw</pre>
+    </div>
+    <p class="proof"><strong>확인</strong> 내 컴퓨터에서 실행하는 명령은 매번 승인 카드가 먼저 뜹니다.</p>
+  </section>
+
+  <section class="lane pc" id="pc" aria-labelledby="pc-title">
+    <p class="eyebrow">PC 워크플로우</p>
+    <h2 id="pc-title">사진 찾아서 열기</h2>
+    <p class="caption">PC 도우미가 화면을 보고, 한 번에 한 가지씩 클릭합니다.</p>
+    <div class="diagram" aria-label="PC 워크플로우 도표, 가로로 스크롤하여 모두 보기">
+      <pre class="mermaid">flowchart LR
+  a["부모님 요청&lt;br/&gt;사진 열어줘"] --&gt; b["비서실장이&lt;br/&gt;PC 도우미에 전달"]
+  b --&gt; c["Sun이&lt;br/&gt;승인 카드 확인"]
+  c --&gt; d["화면 스냅샷"]
+  d --&gt; e["버튼 클릭"]
+  e --&gt; f{"끝났나?"}
+  f --&gt;|아니오| d
+  f --&gt;|예| g["부모님께&lt;br/&gt;한 문장 보고"]</pre>
+    </div>
+    <p class="proof"><strong>확인</strong> Preview 창 제목에 파일 이름이 보입니다.</p>
+  </section>
+
+  <section class="lane phone" id="phone" aria-labelledby="phone-title">
+    <p class="eyebrow">폰 워크플로우</p>
+    <h2 id="phone-title">글씨 크게 바꾸기</h2>
+    <p class="caption">폰 도우미가 화면을 캡처하고, 한 번에 한 번만 탭합니다.</p>
+    <div class="diagram" aria-label="폰 워크플로우 도표, 가로로 스크롤하여 모두 보기">
+      <pre class="mermaid">flowchart LR
+  a["부모님 요청&lt;br/&gt;글씨 크게 해줘"] --&gt; b["비서실장이&lt;br/&gt;폰 도우미에 전달"]
+  b --&gt; c["Sun이&lt;br/&gt;승인 카드 확인"]
+  c --&gt; d["화면 캡처"]
+  d --&gt; e["한 번 탭"]
+  e --&gt; f{"끝났나?"}
+  f --&gt;|아니오| d
+  f --&gt;|예| g["부모님께&lt;br/&gt;한 문장 보고"]</pre>
+    </div>
+    <p class="proof"><strong>확인</strong> adb로 글씨 크기 값을 읽어 확인합니다.</p>
+  </section>
+
+  <section class="lane homewatch" id="homewatch" aria-labelledby="homewatch-title">
+    <p class="eyebrow">홈워치 워크플로우</p>
+    <h2 id="homewatch-title">집 안 움직임 확인</h2>
+    <p class="caption">평소에는 조용합니다. 이상할 때만 Sun에게 알립니다.</p>
+    <div class="diagram" aria-label="홈워치 워크플로우 도표, 가로로 스크롤하여 모두 보기">
+      <pre class="mermaid">flowchart LR
+  a["NU-87 센서&lt;br/&gt;움직임 감지"] --&gt; b["bridge.py&lt;br/&gt;1시간 요약"]
+  b --&gt; c["홈워치"]
+  c --&gt; d{"상태는?"}
+  d --&gt;|정상| e["기록만 하고&lt;br/&gt;조용히"]
+  d --&gt;|3시간 움직임 없음| f{"캘린더에&lt;br/&gt;여행이 있나?"}
+  f --&gt;|있음| e
+  f --&gt;|없음| g["Sun에게 알림&lt;br/&gt;증거 포함"]
+  d --&gt;|평소보다 크게 적음| g
+  d --&gt;|센서 꺼짐| h["Sun에게 알림&lt;br/&gt;응급 아님, 모름"]
+  g --&gt; i["부모님께 전화&lt;br/&gt;초안 만들까요?"]
+  h --&gt; i</pre>
+    </div>
+    <p class="proof"><strong>규칙</strong> 부모님께 직접 연락하지 않습니다. 119도 걸지 않습니다. 낮 시간은 08:00-20:00 서울 시간입니다.</p>
+  </section>
+
+  <footer class="footer">2026-11-01 기준. PC와 폰은 테스트 완료. 홈워치는 bridge selftest 통과.</footer>
+</main>

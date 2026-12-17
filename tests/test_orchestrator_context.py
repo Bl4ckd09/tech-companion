@@ -95,11 +95,27 @@ async def test_screen_observation_refines_an_ambiguous_request() -> None:
     response = await companion(router, observer).start("Make this easier to see")
 
     assert len(router.requests) == 2
-    assert observer.calls == 1
+    assert observer.calls == 2
     assert response.intent == Intent.INCREASE_TEXT_SIZE.value
     assert response.status == "guidance"
     assert response.action is not None
     assert response.diagnostics["screen_title"] == "Settings"
+
+
+class SensitiveOnSecondLook(FakeObserver):
+    async def observe(self, image_bytes: bytes, user_request: str) -> ScreenObservation:
+        observation = await super().observe(image_bytes, user_request)
+        if self.calls >= 2:
+            return observation.model_copy(update={"sensitive_screen": True})
+        return observation
+
+
+async def test_plan_blocks_a_sensitive_screen_after_the_first_look() -> None:
+    observer = SensitiveOnSecondLook()
+    response = await companion(ContextualRouter(), observer).start("Make this easier to see")
+    assert observer.calls == 2
+    assert response.status == "blocked"
+    assert response.action is None
 
 
 async def test_risk_gate_runs_before_screen_observation() -> None:

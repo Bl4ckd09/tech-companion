@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import re
+import shlex
 import subprocess
+import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Sequence
@@ -37,6 +39,7 @@ class AdbClient:
         *,
         binary: bool = False,
         check: bool = True,
+        timeout_seconds: float | None = None,
     ) -> subprocess.CompletedProcess[bytes] | subprocess.CompletedProcess[str]:
         command = [self.adb_path]
         if self.serial:
@@ -48,7 +51,7 @@ class AdbClient:
                 check=check,
                 capture_output=True,
                 text=not binary,
-                timeout=self.timeout_seconds,
+                timeout=self.timeout_seconds if timeout_seconds is None else timeout_seconds,
             )
         except FileNotFoundError as exc:
             raise AdbError(f"ADB was not found at {self.adb_path!r}") from exc
@@ -142,6 +145,89 @@ class AdbClient:
                 str(duration_ms),
             ]
         )
+
+    def type_text(self, text: str) -> None:
+        # ponytail: ASCII only, clipboard or ime route if Korean typing is needed
+        if not text.isascii():
+            raise AdbError(
+                "adb input text cannot type Korean, emoji, or other non-ASCII text"
+            )
+        self._run(["shell", "input", "text", shlex.quote(text.replace(" ", "%s"))])
+
+    def key(self, name: str) -> None:
+        codes = {
+            "back": "BACK",
+            "home": "HOME",
+            "enter": "ENTER",
+            "recents": "APP_SWITCH",
+            "power": "POWER",
+            "volume_up": "VOLUME_UP",
+            "volume_down": "VOLUME_DOWN",
+            "delete": "DEL",
+            "tab": "TAB",
+        }
+        if name not in codes:
+            raise AdbError(f"Unknown key {name!r}. Valid names: {', '.join(codes)}")
+        self._run(["shell", "input", "keyevent", f"KEYCODE_{codes[name]}"])
+
+    def launch(self, target: str) -> None:
+        settings = {
+            "settings": "SETTINGS",
+            "wifi": "WIFI_SETTINGS",
+            "bluetooth": "BLUETOOTH_SETTINGS",
+            "display": "DISPLAY_SETTINGS",
+            "sound": "SOUND_SETTINGS",
+            "accessibility": "ACCESSIBILITY_SETTINGS",
+            "apps": "APPLICATION_SETTINGS",
+        }
+        if target in settings:
+            self._run(
+                ["shell", "am", "start", "-a", f"android.settings.{settings[target]}"]
+            )
+        else:
+            if not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+", target):
+                raise AdbError(f"Invalid Android package name: {target!r}")
+            self._run(
+                ["shell", "monkey", "-p", target, "-c", "android.intent.category.LAUNCHER", "1"]
+            )
+
+    def ui_elements(self) -> list[dict]:
+        result = self._run(
+            ["exec-out", "uiautomator", "dump", "/dev/tty"], timeout_seconds=60
+        )
+        closing_tag = "</hierarchy>"
+        end = result.stdout.rfind(closing_tag)
+        if end < 0:
+            raise AdbError("Could not parse uiautomator XML")
+        xml = result.stdout[: end + len(closing_tag)]
+        try:
+            root = ET.fromstring(xml)
+        except ET.ParseError as exc:
+            raise AdbError("Could not parse uiautomator XML") from exc
+        elements = []
+        for node in root.iter("node"):
+            attrs = node.attrib
+            if not (
+                attrs.get("text")
+                or attrs.get("content-desc")
+                or attrs.get("clickable") == "true"
+            ):
+                continue
+            bounds = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", attrs.get("bounds", ""))
+            if bounds is None:
+                raise AdbError("Could not parse uiautomator node bounds")
+            left, top, right, bottom = map(int, bounds.groups())
+            elements.append(
+                {
+                    "text": attrs.get("text", ""),
+                    "desc": attrs.get("content-desc", ""),
+                    "id": attrs.get("resource-id", ""),
+                    "clickable": attrs.get("clickable") == "true",
+                    "center_x": (left + right) // 2,
+                    "center_y": (top + bottom) // 2,
+                }
+            )
+        return elements
 
     def back(self) -> None:
         self._run(["shell", "input", "keyevent", "KEYCODE_BACK"])

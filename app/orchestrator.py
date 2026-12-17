@@ -260,6 +260,18 @@ class TechCompanion:
     async def _plan_next(self, session: CompanionSession) -> None:
         if session.visual is None or session.screenshot is None:
             raise RuntimeError("The visual session is not ready")
+        if self.screen_observer is not None:
+            observation = await self.screen_observer.observe(session.screenshot, session.user_text)
+            session.screen_observation = observation
+            session.observation_latency_ms = self.screen_observer.last_latency_ms
+            if observation.sensitive_screen:
+                session.status = "blocked"
+                session.current_action = None
+                session.instruction = (
+                    "This screen may contain personal information. Describe the problem "
+                    "without sharing account, payment, or authentication details."
+                )
+                return
         last_error: Exception | None = None
         for _ in range(2):
             try:
