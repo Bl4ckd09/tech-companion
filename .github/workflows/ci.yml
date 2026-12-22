@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+      # No .python-version in the repo (requires-python >=3.12), so the
+      # CI interpreter is pinned explicitly for reproducibility.
+      - name: Install Python
+        run: uv python install 3.12
+      # --locked fails if uv.lock is out of sync with pyproject.toml,
+      # which is what makes Dependabot bumps verifiable. The dev
+      # dependency group (pytest, pytest-asyncio) syncs by default.
+      - name: Sync dependencies
+        run: uv sync --locked --python 3.12
+      - name: Run tests
+        run: uv run --no-sync pytest -q
