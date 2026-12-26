@@ -1,0 +1,22 @@
+[
+  {
+    "probe": "tech.py",
+    "files": [
+      "app/tavily/client.py",
+      "app/orchestrator.py",
+      "app/holo/fallback.py"
+    ],
+    "expected": {
+      "sourced_answer": true,
+      "empty_not_complete": true,
+      "empty_screen_not_complete": true
+    },
+    "advisory": [],
+    "debt": {
+      "empty_not_complete": false,
+      "empty_screen_not_complete": false
+    },
+    "control": "sourced_answer",
+    "rejected": false
+  }
+]
