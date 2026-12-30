@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import re
 import shlex
 import subprocess
@@ -241,6 +242,16 @@ class AdbClient:
     def restart_settings(self) -> None:
         self._run(["shell", "am", "force-stop", "com.android.settings"])
         self.launch_settings()
+
+    def font_scale(self) -> float:
+        result = self._run(["shell", "settings", "get", "system", "font_scale"])
+        try:
+            scale = float(result.stdout)
+        except ValueError as exc:
+            raise AdbError("Android did not report a font scale") from exc
+        if not math.isfinite(scale) or scale <= 0:
+            raise AdbError("Android reported an invalid font scale")
+        return scale
 
     def reset_font_scale(self) -> None:
         self._run(["shell", "settings", "put", "system", "font_scale", "1.0"])

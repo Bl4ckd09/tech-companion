@@ -12,6 +12,7 @@ from app.schemas import Action, ClickAction, DeviceStatus, DoneAction, SwipeActi
 
 class AndroidDevice(Protocol):
     def status(self) -> DeviceStatus: ...
+    def font_scale(self) -> float: ...
     def screenshot(self) -> bytes: ...
     def execute(self, action: Action) -> None: ...
     def tap_normalized(self, x: int, y: int) -> None: ...
@@ -43,6 +44,9 @@ class AdbAndroidDevice:
             )
         except AdbError as exc:
             return DeviceStatus(connected=False, detail=str(exc))
+
+    def font_scale(self) -> float:
+        return self.client.font_scale()
 
     def screenshot(self) -> bytes:
         return self.client.screenshot()
@@ -146,6 +150,9 @@ class DemoAndroidDevice:
     def tap_normalized(self, x: int, y: int) -> None:
         del x, y
         self._advance_click()
+
+    def font_scale(self) -> float:
+        return 1.25 if self.large_text else 1.0
 
     def _advance_click(self) -> None:
         if self.page == "settings":

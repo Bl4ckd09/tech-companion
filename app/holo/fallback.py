@@ -40,6 +40,8 @@ class DeterministicHoloFallback:
     async def action_for(
         self, image_bytes: bytes, index: int
     ) -> tuple[Action, str, int | None]:
+        if not image_bytes:
+            raise ValueError("A screenshot is required")
         step = INCREASE_TEXT_SIZE_PLAN[min(index, len(INCREASE_TEXT_SIZE_PLAN) - 1)]
         if step.kind == "done":
             return DoneAction(summary=step.instruction), step.instruction, None

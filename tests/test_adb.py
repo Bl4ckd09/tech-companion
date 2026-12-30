@@ -43,3 +43,15 @@ def test_selected_device_honors_configured_serial() -> None:
         serial="second",
     )
     assert client.selected_device().model == "two"
+
+
+def test_font_scale_reads_system_setting() -> None:
+    from unittest.mock import patch
+
+    client = FakeAdbClient("1.15\n")
+    with patch.object(client, "_run", wraps=client._run) as run:
+        assert client.font_scale() == 1.15
+        run.assert_called_once_with(["shell", "settings", "get", "system", "font_scale"])
+    for invalid in ("null", "not available", "nan", "inf", "0", "-1"):
+        with pytest.raises(AdbError):
+            FakeAdbClient(invalid).font_scale()

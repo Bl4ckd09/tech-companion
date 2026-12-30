@@ -12,10 +12,7 @@
       "empty_screen_not_complete": true
     },
     "advisory": [],
-    "debt": {
-      "empty_not_complete": false,
-      "empty_screen_not_complete": false
-    },
+    "debt": {},
     "control": "sourced_answer",
     "rejected": false
   }
