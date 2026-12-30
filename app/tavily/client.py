@@ -4,6 +4,7 @@ import re
 import time
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
 from tavily import AsyncTavilyClient
 
@@ -32,6 +33,15 @@ class SearchSource:
     title: str
     url: str
     content: str
+
+    def __post_init__(self) -> None:
+        parsed = urlsplit(self.url)
+        host = parsed.hostname or ""
+        if (parsed.scheme != "https" or parsed.username is not None
+                or parsed.port not in (None, 443)
+                or not any(host == domain or host.endswith("." + domain)
+                           for domain in OFFICIAL_ANDROID_DOMAINS)):
+            raise ValueError("Expected an official Android source")
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,19 +87,26 @@ class TavilySearchClient:
 
         sources: list[SearchSource] = []
         seen_urls: set[str] = set()
-        for item in payload.get("results", []):
+        results = payload.get("results")
+        for item in results if isinstance(results, list) else []:
             if not isinstance(item, dict):
                 continue
             title = item.get("title")
             url = item.get("url")
             content = item.get("content")
-            if all(isinstance(value, str) and value for value in (title, url, content)):
+            if all(isinstance(value, str) and value.strip() for value in (title, url, content)):
+                try:
+                    source = SearchSource(title.strip(), url.strip(), content.strip())
+                except ValueError:
+                    continue
                 canonical_url = url.split("?", 1)[0]
                 if canonical_url in seen_urls:
                     continue
                 seen_urls.add(canonical_url)
-                sources.append(SearchSource(title, url, content))
+                sources.append(source)
         answer: Any = payload.get("answer")
-        if not isinstance(answer, str) or not answer.strip():
-            answer = sources[0].content if sources else "No official result was found."
+        if not sources:
+            answer = ""
+        elif not isinstance(answer, str) or not answer.strip():
+            answer = sources[0].content
         return SearchAnswer(answer.strip(), tuple(sources), latency_ms)

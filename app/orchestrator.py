@@ -4,7 +4,10 @@ import asyncio
 import time
 import uuid
 from dataclasses import dataclass, field
+from io import BytesIO
 from typing import Callable, Protocol
+
+from PIL import Image
 
 from app.android.device import AndroidDevice
 from app.holo.agent import ScreenObservation
@@ -53,6 +56,7 @@ class CompanionSession:
     config: IntentConfig
     visual: VisualSession | None = None
     screenshot: bytes | None = None
+    initial_font_scale: float | None = None
     current_action: Action | None = None
     status: str = "guidance"
     instruction: str = ""
@@ -105,8 +109,12 @@ class TechCompanion:
             return self._response(session)
         if self.public_search is not None and is_explicit_public_lookup(user_text):
             search_answer = await self.public_search.search(user_text)
-            session.status = "complete"
             session.search_latency_ms = search_answer.latency_ms
+            if not search_answer.sources or not search_answer.answer.strip():
+                session.status = "error"
+                session.instruction = "I couldn't find an official source. Try a more specific search."
+                return self._response(session)
+            session.status = "complete"
             session.search_sources = tuple(
                 source.url for source in search_answer.sources
             )
@@ -129,7 +137,11 @@ class TechCompanion:
                 session.status = "error"
                 session.instruction = device_status.detail
                 return self._response(session)
-            screenshot = await asyncio.to_thread(self.device.screenshot)
+            screenshot = await self._capture()
+            if not screenshot:
+                session.status = "error"
+                session.instruction = "I couldn't read the screen. Check the connection and try again."
+                return self._response(session)
             observation = await self.screen_observer.observe(
                 screenshot,
                 user_text,
@@ -179,9 +191,14 @@ class TechCompanion:
             session.instruction = device_status.detail
             return self._response(session)
 
+        session.initial_font_scale = await self._font_scale()
+        if session.initial_font_scale is None:
+            session.status = "error"
+            session.instruction = "I couldn't check the current text size. Please reconnect and try again."
+            return self._response(session)
         await asyncio.to_thread(self.device.launch_settings)
         session.visual = self.visual_factory(config.goal)
-        session.screenshot = await asyncio.to_thread(self.device.screenshot)
+        session.screenshot = await self._capture()
         await self._plan_next(session)
         return self._response(session)
 
@@ -194,8 +211,7 @@ class TechCompanion:
                 return self._response(session)
             action = session.current_action
             if isinstance(action, DoneAction):
-                session.status = "complete"
-                session.instruction = action.summary
+                await self._verify_completion(session)
                 return self._response(session)
 
             if request.mode == "manual":
@@ -211,7 +227,7 @@ class TechCompanion:
             if session.fallback_used:
                 session.fallback_index += 1
             await asyncio.sleep(0.35)
-            session.screenshot = await asyncio.to_thread(self.device.screenshot)
+            session.screenshot = await self._capture()
             await self._plan_next(session)
             return self._response(session)
 
@@ -220,11 +236,11 @@ class TechCompanion:
             session = self._session(session_id)
             if session.status != "guidance":
                 return self._response(session)
-            session.screenshot = await asyncio.to_thread(self.device.screenshot)
-            if session.current_action is not None and session.visual is not None:
+            session.screenshot = await self._capture()
+            if session.screenshot and session.current_action is not None and session.visual is not None:
                 session.visual.record_result(
                     session.current_action,
-                    "The user completed the previous step on the Android device.",
+                    "The user requested a fresh view of the screen.",
                 )
             await self._plan_next(session)
             return self._response(session)
@@ -257,8 +273,40 @@ class TechCompanion:
             return True
         return False
 
+    async def _capture(self) -> bytes | None:
+        try:
+            data = await asyncio.to_thread(self.device.screenshot)
+            with Image.open(BytesIO(data)) as image:
+                image.load()
+            return data
+        except Exception:
+            return None
+
+    async def _font_scale(self) -> float | None:
+        try:
+            return await asyncio.to_thread(self.device.font_scale)
+        except Exception:
+            return None
+
+    async def _verify_completion(self, session: CompanionSession) -> None:
+        scale = await self._font_scale()
+        if (session.screenshot and session.initial_font_scale is not None
+                and scale is not None and scale > session.initial_font_scale):
+            session.status = "complete"
+            session.instruction = "The Android text size is larger."
+            session.current_action = DoneAction(summary=session.instruction)
+        else:
+            session.status = "error"
+            session.current_action = None
+            session.instruction = "I couldn't confirm that the text size increased. Check the Font size slider."
+
     async def _plan_next(self, session: CompanionSession) -> None:
-        if session.visual is None or session.screenshot is None:
+        if not session.screenshot:
+            session.status = "error"
+            session.current_action = None
+            session.instruction = "I couldn't read the screen. Check the connection and try again."
+            return
+        if session.visual is None:
             raise RuntimeError("The visual session is not ready")
         if self.screen_observer is not None:
             observation = await self.screen_observer.observe(session.screenshot, session.user_text)
@@ -272,31 +320,35 @@ class TechCompanion:
                     "without sharing account, payment, or authentication details."
                 )
                 return
-        last_error: Exception | None = None
         for _ in range(2):
             try:
                 step = await session.visual.next_step(session.screenshot)
                 action = step.to_action()
-                session.current_action = action
-                session.visual_latency_ms = session.visual.last_latency_ms
-                session.instruction = instruction_for(action)
-                session.status = "complete" if isinstance(action, DoneAction) else "guidance"
+                instruction = instruction_for(action)
+                latency_ms = session.visual.last_latency_ms
+                break
+            except Exception:
+                continue
+        else:
+            try:
+                if self.fallback is None:
+                    raise RuntimeError("No fallback available")
+                action, instruction, latency_ms = await self.fallback.action_for(
+                    session.screenshot, session.fallback_index
+                )
+                session.fallback_used = True
+            except Exception:
+                session.status = "error"
+                session.current_action = None
+                session.instruction = "The visual guide could not find the next step."
                 return
-            except Exception as exc:
-                last_error = exc
-        if self.fallback is not None:
-            action, instruction, latency_ms = await self.fallback.action_for(
-                session.screenshot, session.fallback_index
-            )
-            session.current_action = action
-            session.instruction = instruction
-            session.visual_latency_ms = latency_ms
-            session.fallback_used = True
-            session.status = "complete" if isinstance(action, DoneAction) else "guidance"
-            return
-        session.status = "error"
-        session.current_action = None
-        session.instruction = f"The visual guide could not find the next step. {last_error}"
+        session.current_action = action
+        session.instruction = instruction
+        session.visual_latency_ms = latency_ms
+        if isinstance(action, DoneAction):
+            await self._verify_completion(session)
+        else:
+            session.status = "guidance"
 
     def _session(self, session_id: str) -> CompanionSession:
         try:
